@@ -272,9 +272,9 @@ function setAuthMode(mode) {
 }
 
 async function getAuthProfile(user) {
-  const { data, error } = await db.from("profiles").select("id, full_name, role").eq("id", user.id).maybeSingle();
+  const { data, error } = await db.from("profiles").select("id, full_name, role, email").eq("id", user.id).maybeSingle();
   if (error) throw error;
-  return data || { id: user.id, full_name: user.user_metadata?.full_name || user.email?.split("@")[0] || "User", role: "user" };
+  return data || { id: user.id, full_name: user.user_metadata?.full_name || user.email?.split("@")[0] || "User", role: "user", email: user.email || "" };
 }
 
 async function showAuthenticatedApp(user) {
@@ -287,7 +287,7 @@ async function showAuthenticatedApp(user) {
   $("authGate")?.classList.add("hidden");
   $("appShell")?.classList.remove("hidden");
   const badge = $("authUserBadge");
-  if (badge) badge.textContent = `${authProfile.role === "admin" ? "ADMIN" : "USER"} · ${authProfile.full_name || user.email}`;
+  if (badge) badge.textContent = `${authProfile.role === "admin" ? "ADMIN" : "USER"} · ${authProfile.full_name || user.email} · ${authProfile.email || user.email || ""}`;
   await refreshAllData();
   dbConnected = true;
   setDbStatus("online", "Supabase Live DB");

@@ -302,7 +302,13 @@ async function handleAuthSubmit(event) {
       await showAuthenticatedApp(data.user);
     }
   } catch (err) {
-    setAuthMessage(err.message || "Unable to complete sign in.", "error");
+    const message = String(err.message || "Unable to complete sign in.");
+    if (message.toLowerCase().includes("rate limit") || message.toLowerCase().includes("too many")) {
+      setAuthMode("signin");
+      setAuthMessage("Supabase temporarily limited confirmation emails. If this account already exists, sign in instead. Otherwise wait for the limit to reset or configure custom SMTP in Supabase.", "error");
+    } else {
+      setAuthMessage(message, "error");
+    }
   } finally {
     if (submit) { submit.disabled = false; setAuthMode(authMode); }
   }
@@ -1398,6 +1404,21 @@ document.addEventListener("DOMContentLoaded", () => {
   $("authForm")?.addEventListener("submit", handleAuthSubmit);
   document.querySelectorAll("[data-auth-role]").forEach((btn) => btn.addEventListener("click", () => setAuthRole(btn.dataset.authRole)));
   $("authModeToggle")?.addEventListener("click", () => setAuthMode(authMode === "signup" ? "signin" : "signup"));
+  $("forgotPasswordBtn")?.addEventListener("click", async () => {
+    const email = String(document.querySelector("#authForm input[name=email]")?.value || "").trim();
+    if (!email) return setAuthMessage("Enter your email address first, then choose password reset.", "error");
+    const button = $("forgotPasswordBtn");
+    if (button) { button.disabled = true; button.textContent = "Sending reset link…"; }
+    try {
+      const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}${window.location.pathname}` });
+      if (error) throw error;
+      setAuthMessage("If that email has an account, a password-reset link has been sent.", "success");
+    } catch (err) {
+      setAuthMessage(String(err.message || "Unable to send password reset email."), "error");
+    } finally {
+      if (button) { button.disabled = false; button.textContent = "Forgot your password?"; }
+    }
+  });
   $("togglePassword")?.addEventListener("click", () => {
     const input = document.querySelector("#authForm input[name=password]");
     if (!input) return;

@@ -53,6 +53,8 @@ let authUser = null;
 let authProfile = null;
 let authRole = "user";
 let authMode = "signin";
+const authCooldowns = { signup: 0, resend: 0 };
+let authCooldownTimer = null;
 
 let BARANGAYS = RAW_BARANGAYS.map((r, i) => makeBarangayObj({
   id: r[0].toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-+$/, ""),
@@ -200,6 +202,46 @@ function setAuthMessage(message, type = "") {
   el.className = `auth-message ${type}`;
 }
 
+function setResendVisibility(visible) {
+  $("authResendButton")?.classList.toggle("hidden", !visible);
+}
+
+function updateAuthCooldownLabels() {
+  const submit = $("authSubmit");
+  const resend = $("authResendButton");
+  if (submit && authMode === "signup" && authCooldowns.signup > 0) {
+    submit.textContent = `Create account (${authCooldowns.signup}s)`;
+    submit.disabled = true;
+  } else if (submit && authMode !== "signup" && authCooldowns.resend === 0) {
+    submit.disabled = false;
+  }
+  if (resend && authCooldowns.resend > 0) {
+    resend.textContent = `Resend confirmation email (${authCooldowns.resend}s)`;
+    resend.disabled = true;
+  }
+}
+
+function startAuthCooldown(kind) {
+  authCooldowns[kind] = 60;
+  if (!authCooldownTimer) {
+    authCooldownTimer = setInterval(() => {
+      Object.keys(authCooldowns).forEach((key) => {
+        if (authCooldowns[key] > 0) authCooldowns[key] -= 1;
+      });
+      updateAuthCooldownLabels();
+      if (!authCooldowns.signup && !authCooldowns.resend) {
+        clearInterval(authCooldownTimer);
+        authCooldownTimer = null;
+        const submit = $("authSubmit");
+        const resend = $("authResendButton");
+        if (submit) { submit.disabled = false; setAuthMode(authMode); }
+        if (resend) { resend.disabled = false; resend.textContent = "Resend confirmation email"; }
+      }
+    }, 1000);
+  }
+  updateAuthCooldownLabels();
+}
+
 function setAuthRole(role) {
   authRole = role;
   document.querySelectorAll("[data-auth-role]").forEach((btn) => {
@@ -212,6 +254,7 @@ function setAuthRole(role) {
   const submit = $("authSubmit");
   if (submit) submit.textContent = `${authMode === "signup" && !isAdmin ? "Create account" : "Sign in"} as ${isAdmin ? "administrator" : "community user"}`;
   if (isAdmin && authMode === "signup") setAuthMode("signin");
+  updateAuthCooldownLabels();
 }
 
 function setAuthMode(mode) {
@@ -225,12 +268,13 @@ function setAuthMode(mode) {
   if (submit) submit.textContent = `${isSignup ? "Create account" : "Sign in"} as ${authRole === "admin" ? "administrator" : "community user"}`;
   const subtitle = $("authSubtitle");
   if (subtitle) subtitle.textContent = isSignup ? "Create a community account to report incidents and follow local alerts." : "Choose your access type to continue.";
+  updateAuthCooldownLabels();
 }
 
 async function getAuthProfile(user) {
-  const { data, error } = await db.from("profiles").select("id, full_name, role").eq("id", user.id).maybeSingle();
+  const { data, error } = await db.from("profiles").select("id, full_name, role, email").eq("id", user.id).maybeSingle();
   if (error) throw error;
-  return data || { id: user.id, full_name: user.user_metadata?.full_name || user.email?.split("@")[0] || "User", role: "user" };
+  return data || { id: user.id, full_name: user.user_metadata?.full_name || user.email?.split("@")[0] || "User", role: "user", email: user.email || "" };
 }
 
 async function showAuthenticatedApp(user) {
@@ -243,7 +287,7 @@ async function showAuthenticatedApp(user) {
   $("authGate")?.classList.add("hidden");
   $("appShell")?.classList.remove("hidden");
   const badge = $("authUserBadge");
-  if (badge) badge.textContent = `${authProfile.role === "admin" ? "ADMIN" : "USER"} · ${authProfile.full_name || user.email}`;
+  if (badge) badge.textContent = `${authProfile.role === "admin" ? "ADMIN" : "USER"} · ${authProfile.full_name || user.email} · ${authProfile.email || user.email || ""}`;
   await refreshAllData();
   dbConnected = true;
   setDbStatus("online", "Supabase Live DB");
@@ -283,15 +327,18 @@ async function handleAuthSubmit(event) {
   const email = String(fd.get("email")).trim();
   const password = String(fd.get("password"));
   const fullName = String(fd.get("full_name") || "").trim();
-  if (authMode === "signup" && authRole === "user" && !fullName) return setAuthMessage("Please enter your full name.", "error");
+  const isSignup = authMode === "signup" && authRole === "user";
+  if (isSignup && !fullName) return setAuthMessage("Please enter your full name.", "error");
+  if (password.length < 8) return setAuthMessage("Password must be at least 8 characters.", "error");
   if (submit) { submit.disabled = true; submit.textContent = "Connecting…"; }
   setAuthMessage("");
+  setResendVisibility(false);
   try {
     if (authMode === "signup" && authRole === "user") {
       const { data, error } = await db.auth.signUp({ email, password, options: { data: { full_name: fullName, role: "user" } } });
       if (error) throw error;
       if (!data.session) {
-        setAuthMessage("Account created. Check your email to confirm the account, then sign in.", "success");
+        setAuthMessage(`Check your inbox at ${email} to confirm your CDIRMS account.`, "success");
         setAuthMode("signin");
       } else {
         setAuthMessage("Account created. Loading your portal…", "success");
@@ -303,14 +350,24 @@ async function handleAuthSubmit(event) {
     }
   } catch (err) {
     const message = String(err.message || "Unable to complete sign in.");
-    if (message.toLowerCase().includes("rate limit") || message.toLowerCase().includes("too many")) {
+    const lower = message.toLowerCase();
+    if (lower.includes("rate limit") || lower.includes("too many") || lower.includes("email rate")) {
+      setAuthMessage("Too many sign-up emails right now. Please try again in a few minutes.", "error");
+    } else if (lower.includes("already registered") || lower.includes("user already exists")) {
       setAuthMode("signin");
-      setAuthMessage("Supabase temporarily limited confirmation emails. If this account already exists, sign in instead. Otherwise wait for the limit to reset or configure custom SMTP in Supabase.", "error");
+      setAuthMessage("This email already has an account. Please sign in.", "error");
+    } else if (lower.includes("email not confirmed") || lower.includes("email not verified")) {
+      setAuthMode("signin");
+      setResendVisibility(true);
+      setAuthMessage("Please confirm your email first, then sign in.", "error");
+    } else if (lower.includes("password") && (lower.includes("8") || lower.includes("weak") || lower.includes("short"))) {
+      setAuthMessage("Password must be at least 8 characters.", "error");
     } else {
       setAuthMessage(message, "error");
     }
   } finally {
-    if (submit) { submit.disabled = false; setAuthMode(authMode); }
+    if (isSignup) startAuthCooldown("signup");
+    if (submit && !authCooldowns.signup) { submit.disabled = false; setAuthMode(authMode); }
   }
 }
 
@@ -1085,6 +1142,41 @@ function closeModal(id) {
   $(id)?.classList.add("hidden");
 }
 
+function setChangePasswordMessage(message, type = "") {
+  const el = $("changePasswordMessage");
+  if (!el) return;
+  el.textContent = message;
+  el.className = `auth-message ${type}`;
+}
+
+async function handleChangePassword(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = $("changePasswordSubmit");
+  const fd = new FormData(form);
+  const currentPassword = String(fd.get("current_password") || "");
+  const newPassword = String(fd.get("new_password") || "");
+  const confirmPassword = String(fd.get("confirm_password") || "");
+  if (newPassword.length < 8) return setChangePasswordMessage("New password must be at least 8 characters.", "error");
+  if (newPassword !== confirmPassword) return setChangePasswordMessage("The new passwords do not match.", "error");
+  if (!authUser?.email) return setChangePasswordMessage("Your authenticated email could not be determined. Please sign in again.", "error");
+  if (submit) { submit.disabled = true; submit.textContent = "Updating password…"; }
+  setChangePasswordMessage("");
+  try {
+    const { error: reauthError } = await db.auth.signInWithPassword({ email: authUser.email, password: currentPassword });
+    if (reauthError) throw new Error("The current password is incorrect.");
+    const { error } = await db.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+    form.reset();
+    setChangePasswordMessage("Password updated successfully.", "success");
+    setTimeout(() => closeModal("changePasswordModal"), 900);
+  } catch (err) {
+    setChangePasswordMessage(String(err.message || "Unable to update your password."), "error");
+  } finally {
+    if (submit) { submit.disabled = false; submit.textContent = "Update password"; }
+  }
+}
+
 function openReportModal(prefillBarangayId = null) {
   const form = $("reportForm");
   form.reset();
@@ -1404,6 +1496,21 @@ document.addEventListener("DOMContentLoaded", () => {
   $("authForm")?.addEventListener("submit", handleAuthSubmit);
   document.querySelectorAll("[data-auth-role]").forEach((btn) => btn.addEventListener("click", () => setAuthRole(btn.dataset.authRole)));
   $("authModeToggle")?.addEventListener("click", () => setAuthMode(authMode === "signup" ? "signin" : "signup"));
+  $("authResendButton")?.addEventListener("click", async () => {
+    const email = String(document.querySelector("#authForm input[name=email]")?.value || "").trim();
+    if (!email) return setAuthMessage("Enter your email address first, then resend the confirmation email.", "error");
+    const button = $("authResendButton");
+    if (button) { button.disabled = true; button.textContent = "Sending confirmation email…"; }
+    try {
+      const { error } = await db.auth.resend({ type: "signup", email });
+      if (error) throw error;
+      setAuthMessage(`A new confirmation email was sent to ${email}.`, "success");
+      startAuthCooldown("resend");
+    } catch (err) {
+      setAuthMessage(String(err.message || "Unable to resend the confirmation email."), "error");
+      if (button) { button.disabled = false; button.textContent = "Resend confirmation email"; }
+    }
+  });
   $("forgotPasswordBtn")?.addEventListener("click", async () => {
     const email = String(document.querySelector("#authForm input[name=email]")?.value || "").trim();
     if (!email) return setAuthMessage("Enter your email address first, then choose password reset.", "error");
@@ -1424,6 +1531,20 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!input) return;
     input.type = input.type === "password" ? "text" : "password";
     $("togglePassword").textContent = input.type === "password" ? "Show" : "Hide";
+  });
+  $("changePasswordBtn")?.addEventListener("click", () => {
+    $("changePasswordForm")?.reset();
+    setChangePasswordMessage("");
+    openModal("changePasswordModal");
+  });
+  $("changePasswordForm")?.addEventListener("submit", handleChangePassword);
+  document.querySelectorAll(".password-toggle").forEach((button) => {
+    button.addEventListener("click", () => {
+      const input = document.querySelector(`#changePasswordForm input[name="${button.dataset.passwordTarget}"]`);
+      if (!input) return;
+      input.type = input.type === "password" ? "text" : "password";
+      button.textContent = input.type === "password" ? "Show" : "Hide";
+    });
   });
   $("logoutBtn")?.addEventListener("click", async () => { await db?.auth.signOut(); authUser = null; authProfile = null; setAuthMessage("You have been signed out.", "success"); });
 

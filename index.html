@@ -38,6 +38,7 @@
           <button type="submit" class="btn btn-navy auth-submit" id="authSubmit">Sign in as community user</button>
         </form>
         <button type="button" class="auth-secondary" id="authModeToggle">Need an account? Create a community user account</button>
+        <button type="button" class="auth-secondary hidden" id="authResendButton">Resend confirmation email</button>
         <button type="button" class="auth-secondary auth-forgot" id="forgotPasswordBtn">Forgot your password?</button>
         <p id="authMessage" class="auth-message" role="status"></p>
         <p class="auth-footnote">Administrator access is provisioned by the system owner. Community users can report incidents after signing in.</p>
@@ -76,7 +77,7 @@
           <div class="header-actions">
             <button id="quickIncidentBtn" class="btn btn-red">+ Report Incident</button>
             <button id="rainButton" class="btn btn-orange">Simulate Rain Event</button>
-            <span class="live-indicator"><i></i><span id="sensorLiveCount">162 simulated sensors</span></span><span id="authUserBadge" class="auth-user-badge"></span><button id="logoutBtn" class="btn btn-outline auth-logout" type="button">Sign out</button>
+            <span class="live-indicator"><i></i><span id="sensorLiveCount">162 simulated sensors</span></span><span id="authUserBadge" class="auth-user-badge"></span><button id="changePasswordBtn" class="btn btn-outline auth-logout" type="button">Change password</button><button id="logoutBtn" class="btn btn-outline auth-logout" type="button">Sign out</button>
           </div>
         </div>
       </header>
@@ -360,6 +361,20 @@
           </section>
         </main>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CHANGE PASSWORD -->
+  <div id="changePasswordModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="changePasswordTitle">
+    <div class="modal-card"><div class="modal-head"><h2 id="changePasswordTitle">Change Password</h2><button type="button" class="icon-btn" data-close-modal="changePasswordModal" aria-label="Close">×</button></div>
+      <p class="modal-help">Your password is managed securely by Supabase Auth and is never stored in your profile record.</p>
+      <form id="changePasswordForm">
+        <label>Current password<div class="password-field"><input name="current_password" type="password" autocomplete="current-password" required><button type="button" class="password-toggle" data-password-target="current_password">Show</button></div></label>
+        <label>New password<div class="password-field"><input name="new_password" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="password-toggle" data-password-target="new_password">Show</button></div></label>
+        <label>Confirm new password<div class="password-field"><input name="confirm_password" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="password-toggle" data-password-target="confirm_password">Show</button></div></label>
+        <p id="changePasswordMessage" class="auth-message" role="status"></p>
+        <div class="modal-actions"><button type="button" class="btn btn-outline" data-close-modal="changePasswordModal">Cancel</button><button type="submit" class="btn btn-navy" id="changePasswordSubmit">Update password</button></div>
+      </form>
     </div>
   </div>
 

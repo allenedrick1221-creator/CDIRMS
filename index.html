@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1a3a6e">
+  <title>Community Disaster Portal | CDIRMS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <section id="authGate" class="auth-gate" aria-labelledby="authTitle">
+    <div class="auth-shell">
+      <div class="auth-brand-panel">
+        <div class="auth-logo">CD</div>
+        <span class="official-pill">CDIRMS · SECURE ACCESS</span>
+        <h1>Community Disaster<br><em>Response Portal</em></h1>
+        <p>Real-time disaster information, incident reporting, resources, and evacuation coordination for Talisay City.</p>
+        <div class="auth-trust-list"><span>✓</span><span>Supabase-secured sessions</span><span>✓</span><span>Role-based access control</span><span>✓</span><span>Live operational data</span></div>
+      </div>
+      <div class="auth-card">
+        <div class="auth-card-head">
+          <span class="eyebrow">WELCOME BACK</span>
+          <h2 id="authTitle">Sign in to CDIRMS</h2>
+          <p id="authSubtitle">Choose your access type to continue.</p>
+        </div>
+        <div class="auth-role-switch" role="tablist" aria-label="Choose account type">
+          <button type="button" class="auth-role active" data-auth-role="user" role="tab" aria-selected="true">Community user</button>
+          <button type="button" class="auth-role" data-auth-role="admin" role="tab" aria-selected="false">Administrator</button>
+        </div>
+        <form id="authForm" class="auth-form">
+          <label id="authNameField">Full name<input name="full_name" type="text" autocomplete="name" placeholder="Juan Dela Cruz" required></label>
+          <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+          <label>Password<div class="password-field"><input name="password" type="password" autocomplete="current-password" placeholder="At least 8 characters" minlength="8" required><button type="button" id="togglePassword" aria-label="Show password">Show</button></div></label>
+          <button type="submit" class="btn btn-navy auth-submit" id="authSubmit">Sign in as community user</button>
+        </form>
+        <button type="button" class="auth-secondary" id="authModeToggle">Need an account? Create a community user account</button>
+        <p id="authMessage" class="auth-message" role="status"></p>
+        <p class="auth-footnote">Administrator access is provisioned by the system owner. Community users can report incidents after signing in.</p>
+      </div>
+    </div>
+  </section>
+  <div id="appShell" class="app-shell hidden">
+    <aside class="left-sidebar">
+      <div class="sidebar-brand"><span class="mini-logo">CD</span><strong>CDIRMS</strong></div>
+      <nav class="side-navigation" aria-label="Main navigation">
+        <button class="nav-item active" data-section="dashboard"><span>▦</span>Dashboard</button>
+        <button class="nav-item" data-section="incidents"><span>⚠</span>Incidents</button>
+        <button class="nav-item" data-section="resources"><span>▣</span>Resources</button>
+        <button class="nav-item" data-section="evacuation"><span>⌂</span>Evacuation Centers</button>
+        <button class="nav-item" data-section="activity"><span>◷</span>Activity Log</button>
+      </nav>
+      <div class="sidebar-note">
+        <p>CDIRMS is a <b>Community Disaster Information &amp; Resource Management System</b> for Talisay City, Negros Occidental, Philippines. It provides real-time IoT sensor telemetry, incident reporting, resource inventory management, and evacuation center tracking.</p>
+        <p><b>Disclaimer:</b> This portal is a <b>simulation</b> for demonstration purposes. Sensor readings are simulated, and data is stored in a live database.</p>  
+      </div>
+      <div class="sidebar-footer">CDIRMS · Community Disaster Information &amp; Resource Management System</div>
+    </aside>
+
+    <div class="app-main">
+      <div class="top-strip">
+        <span>CDIRMS&nbsp; · &nbsp;Community Disaster Information &amp; Resource Management System</span>
+        <span>Talisay City, Negros Occidental</span>
+      </div>
+
+      <header class="site-header">
+        <div class="header-inner">
+          <div class="brand">
+            <div class="logo">CD</div>
+            <div><h2>Community Disaster Portal</h2><p>Talisay City, Negros Occidental · Real-Time IoT &amp; Database Portal</p></div>
+          </div>
+          <div class="header-actions">
+            <button id="quickIncidentBtn" class="btn btn-red">+ Report Incident</button>
+            <button id="rainButton" class="btn btn-orange">Simulate Rain Event</button>
+            <span class="live-indicator"><i></i><span id="sensorLiveCount">162 simulated sensors</span></span><span id="authUserBadge" class="auth-user-badge"></span><button id="logoutBtn" class="btn btn-outline auth-logout" type="button">Sign out</button>
+          </div>
+        </div>
+      </header>
+
+      <div id="section-dashboard" class="section-view">
+        <section class="hero">
+          <div class="container">
+            <span class="official-pill">OFFICIAL GOVERNMENT PORTAL · IoT &amp; SUPABASE ENABLED</span>
+            <h1>Community Disaster Information &amp; <em>Resource Management</em></h1>
+            <p>Talisay City, Negros Occidental, Western Visayas, Philippines</p>
+          </div>
+        </section>
+
+        <section class="stats-band">
+          <div class="container stats-grid">
+            <div class="stat"><strong id="statBarangays">27 / 27</strong><span>Barangays Monitored</span></div>
+            <div class="stat"><strong id="statSensors">162 / 162</strong><span>Sensors Online</span></div>
+            <div class="stat"><strong id="statAlerts">0</strong><span>Active Alerts</span></div>
+            <div class="stat"><strong id="statCritical">0</strong><span>Critical Alerts</span></div>
+            <div class="stat"><strong id="statPopulation">66,624</strong><span>Population Monitored</span></div>
+            <div class="stat"><strong id="statCapacity">4,800</strong><span>Evacuation Capacity</span></div>
+          </div>
+        </section>
+
+        <main class="container dashboard-main">
+          <section class="resource-alerts" id="resourcesSection">
+            <div class="resource-alerts-head">
+              <h3>Resource Alerts</h3>
+              <button type="button" class="link-btn" data-nav="resources">Manage Inventory →</button>
+            </div>
+            <div id="resourceAlertList" class="resource-alert-list">
+              <span class="muted-inline">Loading inventory status…</span>
+            </div>
+          </section>
+
+          <div class="toolbar" id="dashboardToolbar">
+            <div class="toolbar-left">
+              <label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search barangay or captain" aria-label="Search barangay or captain"></label>
+              <div class="filter-group" role="group" aria-label="Filter by risk level">
+                <button class="filter-btn active" data-filter="ALL">All</button>
+                <button class="filter-btn" data-filter="NORMAL"><i class="dot normal"></i> Normal</button>
+                <button class="filter-btn" data-filter="ELEVATED"><i class="dot elevated"></i> Elevated</button>
+                <button class="filter-btn" data-filter="HIGH"><i class="dot high"></i> High</button>
+                <button class="filter-btn" data-filter="CRITICAL"><i class="dot critical"></i> Critical</button>
+              </div>
+              <label class="sort-select"><span>Sort:</span><select id="sortSelect" aria-label="Sort barangays"><option value="risk">Risk Level</option><option value="name">Name A-Z</option><option value="population">Population</option></select></label>
+            </div>
+            <div class="view-toggle"><button id="gridToggle" class="view-btn active">▦ Grid</button><button id="mapToggle" class="view-btn">🗺 Map</button></div>
+          </div>
+
+          <div class="summary-row" id="summaryPills"></div>
+          <div class="content-layout">
+            <section class="barangay-area" id="incidentsSection">
+              <div id="barangayGrid" class="barangay-grid" aria-live="polite"></div>
+              <section id="mapPanel" class="map-card hidden">
+                <div class="map-heading">
+                  <div><span class="eyebrow">INTERACTIVE BARANGAY &amp; SHELTER MAP</span><h3>Talisay City, Negros Occidental</h3></div>
+                  <div class="map-legend"><span><i class="dot normal"></i>NORMAL</span><span><i class="dot elevated"></i>ELEVATED</span><span><i class="dot high"></i>HIGH</span><span><i class="dot critical"></i>CRITICAL</span><span><i class="dot shelter"></i>SHELTER</span></div>
+                </div>
+                <div id="barangayMap" aria-label="Map of barangays in Talisay City"></div>
+              </section>
+            </section>
+
+            <aside class="sidebar">
+              <section class="weather-card" id="evacuationSection">
+                <div class="side-card-heading"><div><span class="eyebrow">REAL WEATHER DATA</span><h3>Talisay City, Negros Occidental</h3></div><span class="weather-live">LIVE · Open-Meteo</span></div>
+                <div class="weather-body">
+                  <div class="weather-main"><span>🌡 Temperature</span><div><strong id="weatherTemp">--.-°C</strong><p>Feels like <b id="weatherFeels">--.-°C</b><br><b id="weatherCondition">Loading weather…</b></p></div></div>
+                  <div class="weather-mini">
+                    <div><span>💧</span><b id="weatherHumidity">--%</b><small>Humidity</small></div>
+                    <div><span>🌬</span><b id="weatherWind">-- km/h</b><small>Wind</small></div>
+                    <div><span>🌧</span><b id="weatherPrecip">-- mm</b><small>Precip.</small></div>
+                  </div>
+                  <div class="weather-source">Source: <b>Open-Meteo (open-meteo.com)</b><br><span id="weatherUpdated">Waiting for update</span></div>
+                </div>
+              </section>
+              <section class="note-card"><h3>SIMULATED IoT &amp; LIVE DB</h3><p>Sensor readings on each barangay card are <b>simulated IoT telemetry</b>. Incidents, resources, evacuation centers, and activity logs persist live in <b>Supabase</b>.</p></section>
+              <section class="event-section" id="activitySection">
+                <div class="section-inline-head">
+                  <h3 class="eyebrow">LIVE EVENT LOG</h3>
+                  <button type="button" class="link-btn" data-nav="activity">Full Log →</button>
+                </div>
+                <div id="eventLog" class="event-log" aria-live="polite"></div>
+              </section>
+            </aside>
+          </div>
+          <footer class="page-footer">CDIRMS · Community Disaster Information &amp; Resource Management System · Talisay City, Negros Occidental</footer>
+        </main>
+      </div>
+
+      <div id="section-incidents" class="section-view hidden">
+        <main class="container workspace-main">
+          <div class="workspace-header">
+            <div>
+              <span class="eyebrow">DISASTER RESPONSE DISPATCH</span>
+              <h1>Incidents Management</h1>
+              <p>Track, triage, assign response teams, and update field incident reports across all 27 barangays.</p>
+            </div>
+            <button id="incidentsNewBtn" class="btn btn-red">+ New Incident Report</button>
+          </div>
+
+          <div id="incidentsKpis" class="kpi-grid"></div>
+
+          <div class="workspace-toolbar">
+            <label class="search-box"><span>⌕</span><input id="incidentSearchInput" type="search" placeholder="Search code, barangay, type, reporter…"></label>
+            <div class="filter-group" id="incidentStatusFilters">
+              <button class="filter-btn active" data-istatus="ALL">All Statuses</button>
+              <button class="filter-btn" data-istatus="OPEN">Open</button>
+              <button class="filter-btn" data-istatus="RESPONDING">Responding</button>
+              <button class="filter-btn" data-istatus="RESOLVED">Resolved</button>
+              <button class="filter-btn" data-istatus="CLOSED">Closed</button>
+            </div>
+            <label class="sort-select">
+              <select id="incidentSeverityFilter" aria-label="Filter by severity">
+                <option value="ALL">All Severities</option>
+                <option value="CRITICAL">Critical</option>
+                <option value="HIGH">High</option>
+                <option value="ELEVATED">Elevated</option>
+                <option value="NORMAL">Normal</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="incidentsDirectoryList" class="directory-list"></div>
+        </main>
+      </div>
+
+      <div id="section-resources" class="section-view hidden">
+        <main class="container workspace-main">
+          <div class="workspace-header">
+            <div>
+              <span class="eyebrow">LOGISTICS &amp; RELIEF WAREHOUSE</span>
+              <h1>Resources &amp; Stock Inventory</h1>
+              <p>Monitor stock thresholds, add stock directly to the Supabase database, and dispatch relief supplies.</p>
+            </div>
+            <div class="workspace-header-actions">
+              <button id="resourcesRefreshBtn" class="btn btn-outline">↻ Refresh DB</button>
+              <button id="resourcesAddStockBtn" class="btn btn-orange">+ Add Stock</button>
+              <button id="resourcesNewBtn" class="btn btn-navy">+ Add Resource Item</button>
+            </div>
+          </div>
+
+          <div id="resourcesKpis" class="kpi-grid"></div>
+
+          <div class="workspace-toolbar">
+            <label class="search-box"><span>⌕</span><input id="resourceSearchInput" type="search" placeholder="Search item, code, location…"></label>
+            <div class="filter-group" id="resourceStockFilters">
+              <button class="filter-btn active" data-rstock="ALL">All Items</button>
+              <button class="filter-btn" data-rstock="OK">In Stock</button>
+              <button class="filter-btn" data-rstock="LOW">Low Stock</button>
+              <button class="filter-btn" data-rstock="OUT">Out of Stock</button>
+            </div>
+            <label class="sort-select">
+              <select id="resourceCategoryFilter" aria-label="Filter by category">
+                <option value="ALL">All Categories</option>
+                <option value="Relief Goods">Relief Goods</option>
+                <option value="Medical">Medical</option>
+                <option value="Search & Rescue">Search &amp; Rescue</option>
+                <option value="Shelter & Hygiene">Shelter &amp; Hygiene</option>
+                <option value="Equipment">Equipment</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="resourcesGrid" class="resource-cards-grid"></div>
+
+          <section class="ledger-card">
+            <div class="ledger-head">
+              <div>
+                <span class="eyebrow">SUPABASE `stock_transactions`</span>
+                <h3>Database Stock History</h3>
+              </div>
+              <span id="stockLedgerCount" class="muted-inline">0 records</span>
+            </div>
+            <div class="ledger-table-wrap">
+              <table class="ledger-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Resource</th>
+                    <th>Action</th>
+                    <th>Change</th>
+                    <th>Prev → New</th>
+                    <th>Destination / Remarks</th>
+                  </tr>
+                </thead>
+                <tbody id="stockLedgerBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <div id="section-evacuation" class="section-view hidden">
+        <main class="container workspace-main">
+          <div class="workspace-header">
+            <div>
+              <span class="eyebrow">SHELTER CAPACITY &amp; CAMP MANAGEMENT</span>
+              <h1>Evacuation Centers</h1>
+              <p>Check evacuees in or out in real time, update shelter availability, and coordinate overflow capacity.</p>
+            </div>
+            <button id="evacNewBtn" class="btn btn-navy">+ Add Evacuation Center</button>
+          </div>
+
+          <div id="evacKpis" class="kpi-grid"></div>
+
+          <div class="workspace-toolbar">
+            <label class="search-box"><span>⌕</span><input id="evacSearchInput" type="search" placeholder="Search shelter, barangay, contact…"></label>
+            <div class="filter-group" id="evacStatusFilters">
+              <button class="filter-btn active" data-estatus="ALL">All Shelters</button>
+              <button class="filter-btn" data-estatus="Open">Open</button>
+              <button class="filter-btn" data-estatus="Full">Full</button>
+              <button class="filter-btn" data-estatus="Closed">Closed</button>
+            </div>
+          </div>
+
+          <div id="evacGrid" class="evac-cards-grid"></div>
+        </main>
+      </div>
+
+      <!-- SECTION: ACTIVITY LOG -->
+      <div id="section-activity" class="section-view hidden">
+        <main class="container workspace-main">
+          <div class="workspace-header">
+            <div>
+              <span class="eyebrow">OPERATIONAL AUDIT &amp; ADVISORIES</span>
+              <h1>Activity Log</h1>
+              <p>Chronological record of incident actions, stock movements, shelter updates, and public advisories.</p>
+            </div>
+            <button id="advisoryNewBtn" class="btn btn-orange">+ Post Advisory / Note</button>
+          </div>
+
+          <div class="workspace-toolbar">
+            <label class="search-box"><span>⌕</span><input id="activitySearchInput" type="search" placeholder="Search logs, actor, details…"></label>
+            <div class="filter-group" id="activityCategoryFilters">
+              <button class="filter-btn active" data-acat="ALL">All</button>
+              <button class="filter-btn" data-acat="incident">Incidents</button>
+              <button class="filter-btn" data-acat="resource">Resources</button>
+              <button class="filter-btn" data-acat="evacuation">Evacuation</button>
+              <button class="filter-btn" data-acat="advisory">Advisories</button>
+              <button class="filter-btn" data-acat="sensor">Sensors</button>
+            </div>
+          </div>
+
+          <div id="activityTimeline" class="activity-timeline"></div>
+        </main>
+      </div>
+
+      <!-- SECTION: BARANGAY DETAIL -->
+      <div id="detailPage" class="hidden">
+        <div class="detail-top-strip"><span>CDIRMS · Talisay City, Negros Occidental</span><span>IoT Live · <b id="detailClock">--:--:--</b></span></div>
+        <header class="detail-header"><div class="detail-header-inner">
+          <button id="backButton" class="back-btn">← Back</button>
+          <div class="breadcrumb"><small>Talisay City &gt; <span id="breadcrumbName"></span></small><h2 id="detailTitle">Barangay</h2></div>
+          <span id="detailStatus" class="status-badge">HIGH</span>
+        </div></header>
+        <div id="alertBanner" class="alert-banner"></div>
+        <main class="detail-main">
+          <div class="detail-stats">
+            <div><span>Overall Status</span><b id="detailOverall">HIGH</b></div>
+            <div><span>Sensors Online</span><b>6 / 6</b></div>
+            <div><span>Population</span><b id="detailPopulation">0</b></div>
+            <div><span>Classification</span><b id="detailClassification">Rural</b></div>
+          </div>
+          <nav class="tabs" aria-label="Barangay detail sections">
+            <button class="tab-btn active" data-tab="sensors">⚑ IoT Sensors</button>
+            <button class="tab-btn" data-tab="incidents">🚨 Incidents</button>
+            <button class="tab-btn" data-tab="info">▤ Info &amp; Shelters</button>
+          </nav>
+          <section id="sensorTab" class="tab-panel"><div id="sensorDetailGrid" class="sensor-detail-grid"></div></section>
+          <section id="incidentTab" class="tab-panel hidden">
+            <div id="incidentList" class="incident-list"></div>
+            <div class="new-report-box"><div class="report-icon">📋</div><p>File a new incident report for <b id="reportBarangay"></b></p><button id="newReportButton" class="btn btn-red">+ New Report</button></div>
+          </section>
+          <section id="infoTab" class="tab-panel hidden">
+            <div class="info-grid">
+              <section class="info-card"><h3>BARANGAY INFORMATION</h3><div id="barangayInfoRows"></div></section>
+              <section class="info-card"><h3>IoT SYSTEM STATUS</h3><div id="iotStatusRows"></div></section>
+            </div>
+            <section class="info-card" style="margin-top:14px"><h3>NEAREST / LOCAL EVACUATION CENTERS</h3><div id="barangaySheltersRows"></div></section>
+          </section>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NEW INCIDENT REPORT -->
+  <div id="reportModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card"><div class="modal-head"><h2 id="modalTitle">New Incident Report</h2><button type="button" class="icon-btn" data-close-modal="reportModal" aria-label="Close">×</button></div>
+      <form id="reportForm">
+        <label>Barangay
+          <select name="barangay_id" id="reportBarangaySelect" required></select>
+        </label>
+        <label>Incident Type<select name="type" required><option value="">Select incident type</option><option>Flooding</option><option>Strong Winds</option><option>Road Damage</option><option>Landslide</option><option>Fire</option><option>Power Outage</option><option>Medical Emergency</option><option>Other</option></select></label>
+        <label>Severity<select name="severity" required><option value="NORMAL">NORMAL</option><option value="ELEVATED">ELEVATED</option><option value="HIGH" selected>HIGH</option><option value="CRITICAL">CRITICAL</option></select></label>
+        <label>Assigned Team<input name="assigned_team" type="text" value="CDRRMO Rapid Response" required></label>
+        <label>Description<textarea name="description" rows="3" placeholder="Describe the incident…" required></textarea></label>
+        <label>Reporter Name<input name="reporter" type="text" placeholder="Enter your name" required></label>
+        <div class="modal-actions"><button type="button" class="btn btn-outline" data-close-modal="reportModal">Cancel</button><button type="submit" class="btn btn-red">Submit Report</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: MANAGE INCIDENT -->
+  <div id="manageIncidentModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="manageIncidentTitle">
+    <div class="modal-card"><div class="modal-head"><h2 id="manageIncidentTitle">Manage Incident</h2><button type="button" class="icon-btn" data-close-modal="manageIncidentModal" aria-label="Close">×</button></div>
+      <form id="manageIncidentForm">
+        <input type="hidden" name="id">
+        <div id="manageIncidentMeta" class="modal-meta-box"></div>
+        <label>Status
+          <select name="status" required>
+            <option value="OPEN">OPEN</option>
+            <option value="RESPONDING">RESPONDING</option>
+            <option value="RESOLVED">RESOLVED</option>
+            <option value="CLOSED">CLOSED</option>
+          </select>
+        </label>
+        <label>Severity
+          <select name="severity" required>
+            <option value="NORMAL">NORMAL</option>
+            <option value="ELEVATED">ELEVATED</option>
+            <option value="HIGH">HIGH</option>
+            <option value="CRITICAL">CRITICAL</option>
+          </select>
+        </label>
+        <label>Assigned Team<input name="assigned_team" type="text" required></label>
+        <label>Responder Notes<textarea name="notes" rows="3" placeholder="Field updates, dispatch actions…"></textarea></label>
+        <div class="modal-actions modal-actions-split">
+          <button type="button" id="deleteIncidentBtn" class="btn btn-danger-outline">Delete</button>
+          <div>
+            <button type="button" class="btn btn-outline" data-close-modal="manageIncidentModal">Cancel</button>
+            <button type="submit" class="btn btn-navy">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT RESOURCE -->
+  <div id="resourceModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="resourceModalTitle">
+    <div class="modal-card"><div class="modal-head"><h2 id="resourceModalTitle">Add Resource Item</h2><button type="button" class="icon-btn" data-close-modal="resourceModal" aria-label="Close">×</button></div>
+      <form id="resourceForm">
+        <input type="hidden" name="id">
+        <label>Item Name<input name="name" type="text" placeholder="e.g., Emergency Blankets" required></label>
+        <div class="form-row-2">
+          <label>Category
+            <select name="category" required>
+              <option value="Relief Goods">Relief Goods</option>
+              <option value="Medical">Medical</option>
+              <option value="Search & Rescue">Search &amp; Rescue</option>
+              <option value="Shelter & Hygiene">Shelter &amp; Hygiene</option>
+              <option value="Equipment">Equipment</option>
+            </select>
+          </label>
+          <label>Unit<input name="unit" type="text" placeholder="packs, bottles, kits…" required></label>
+        </div>
+        <div class="form-row-2">
+          <label>Current Quantity<input name="quantity" type="number" min="0" required></label>
+          <label>Minimum Threshold<input name="min_level" type="number" min="0" required></label>
+        </div>
+        <label>Storage Location<input name="location" type="text" placeholder="CDRRMO Central Warehouse" required></label>
+        <label>Notes<textarea name="notes" rows="2" placeholder="Optional item specifications or remarks…"></textarea></label>
+        <div class="modal-actions modal-actions-split">
+          <button type="button" id="deleteResourceBtn" class="btn btn-danger-outline hidden">Delete</button>
+          <div>
+            <button type="button" class="btn btn-outline" data-close-modal="resourceModal">Cancel</button>
+            <button type="submit" class="btn btn-navy">Save Resource</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / DISPATCH STOCK -->
+  <div id="stockAdjustModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="stockAdjustTitle">
+    <div class="modal-card"><div class="modal-head"><h2 id="stockAdjustTitle">Add / Dispatch Stock</h2><button type="button" class="icon-btn" data-close-modal="stockAdjustModal" aria-label="Close">×</button></div>
+      <form id="stockAdjustForm">
+        <div id="stockAdjustMeta" class="modal-meta-box"></div>
+        <label id="stockAdjustResourceWrap">Resource Item
+          <select name="resource_id" id="stockAdjustResourceSelect" required></select>
+        </label>
+        <label>Action
+          <select name="mode" id="stockAdjustMode">
+            <option value="restock">Add Stock / Receive Delivery (+)</option>
+            <option value="dispatch">Dispatch / Release Stock (-)</option>
+          </select>
+        </label>
+        <label>Quantity<input name="amount" type="number" min="1" value="10" required></label>
+        <label>Destination / Barangay (for audit log)
+          <select name="barangay_id" id="stockAdjustBarangay"></select>
+        </label>
+        <label>Remarks<input name="remarks" type="text" placeholder="e.g., Delivered to CDRRMO warehouse"></label>
+        <div class="modal-actions"><button type="button" class="btn btn-outline" data-close-modal="stockAdjustModal">Cancel</button><button type="submit" class="btn btn-navy">Save to Database</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT EVACUATION CENTER -->
+  <div id="evacModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="evacModalTitle">
+    <div class="modal-card"><div class="modal-head"><h2 id="evacModalTitle">Add Evacuation Center</h2><button type="button" class="icon-btn" data-close-modal="evacModal" aria-label="Close">×</button></div>
+      <form id="evacForm">
+        <input type="hidden" name="id">
+        <label>Center Name<input name="name" type="text" placeholder="e.g., Zone 5 Covered Court" required></label>
+        <label>Barangay<select name="barangay_id" id="evacBarangaySelect" required></select></label>
+        <label>Address<input name="address" type="text" placeholder="Street / Sitio, Barangay, Talisay City" required></label>
+        <div class="form-row-3">
+          <label>Capacity<input name="capacity" type="number" min="1" required></label>
+          <label>Occupancy<input name="occupancy" type="number" min="0" value="0" required></label>
+          <label>Status
+            <select name="status" required>
+              <option value="Open">Open</option>
+              <option value="Full">Full</option>
+              <option value="Closed">Closed</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-row-2">
+          <label>Contact Person<input name="contact_person" type="text" placeholder="Focal person" required></label>
+          <label>Contact Phone<input name="contact_phone" type="text" placeholder="09XX-XXX-XXXX"></label>
+        </div>
+        <div class="modal-actions modal-actions-split">
+          <button type="button" id="deleteEvacBtn" class="btn btn-danger-outline hidden">Delete</button>
+          <div>
+            <button type="button" class="btn btn-outline" data-close-modal="evacModal">Cancel</button>
+            <button type="submit" class="btn btn-navy">Save Shelter</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: POST ADVISORY / LOG ENTRY -->
+  <div id="advisoryModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="advisoryModalTitle">
+    <div class="modal-card"><div class="modal-head"><h2 id="advisoryModalTitle">Post Operational Advisory</h2><button type="button" class="icon-btn" data-close-modal="advisoryModal" aria-label="Close">×</button></div>
+      <form id="advisoryForm">
+        <label>Headline<input name="title" type="text" placeholder="e.g., Pre-emptive evacuation advisory for low-lying zones" required></label>
+        <div class="form-row-2">
+          <label>Severity
+            <select name="severity" required>
+              <option value="INFO">INFO</option>
+              <option value="ELEVATED">ELEVATED</option>
+              <option value="HIGH" selected>HIGH</option>
+              <option value="CRITICAL">CRITICAL</option>
+            </select>
+          </label>
+          <label>Barangay (optional)
+            <select name="barangay_id" id="advisoryBarangaySelect"></select>
+          </label>
+        </div>
+        <label>Details<textarea name="details" rows="3" placeholder="Enter advisory message or field update…" required></textarea></label>
+        <label>Issued By<input name="actor" type="text" value="CDRRMO Operations Center" required></label>
+        <div class="modal-actions"><button type="button" class="btn btn-outline" data-close-modal="advisoryModal">Cancel</button><button type="submit" class="btn btn-orange">Publish to Log</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="script.js"></script>
+</body>
+</html>

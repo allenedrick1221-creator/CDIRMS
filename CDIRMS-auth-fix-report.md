@@ -28,6 +28,7 @@ Implemented on branch `fix/signup-email-errors`:
 - Clear post-signup message: “Check your inbox at <email> to confirm your CDIRMS account.”
 - Added a non-destructive `public.profiles.email` text column and backfilled the existing profile from `auth.users.email` (`ianbesina@gmail.com`).
 - Updated the authenticated profile query and header badge so the user's email is visible in the CDIRMS app.
+- Added a secure Change Password form that re-authenticates the current session and calls `supabase.auth.updateUser({ password })`; no password is stored in or selected from `public.profiles`.
 - No secrets, service-role keys, SMTP credentials, or unrelated files added.
 
 Validation passed:

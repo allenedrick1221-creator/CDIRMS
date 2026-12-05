@@ -1142,6 +1142,41 @@ function closeModal(id) {
   $(id)?.classList.add("hidden");
 }
 
+function setChangePasswordMessage(message, type = "") {
+  const el = $("changePasswordMessage");
+  if (!el) return;
+  el.textContent = message;
+  el.className = `auth-message ${type}`;
+}
+
+async function handleChangePassword(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = $("changePasswordSubmit");
+  const fd = new FormData(form);
+  const currentPassword = String(fd.get("current_password") || "");
+  const newPassword = String(fd.get("new_password") || "");
+  const confirmPassword = String(fd.get("confirm_password") || "");
+  if (newPassword.length < 8) return setChangePasswordMessage("New password must be at least 8 characters.", "error");
+  if (newPassword !== confirmPassword) return setChangePasswordMessage("The new passwords do not match.", "error");
+  if (!authUser?.email) return setChangePasswordMessage("Your authenticated email could not be determined. Please sign in again.", "error");
+  if (submit) { submit.disabled = true; submit.textContent = "Updating password…"; }
+  setChangePasswordMessage("");
+  try {
+    const { error: reauthError } = await db.auth.signInWithPassword({ email: authUser.email, password: currentPassword });
+    if (reauthError) throw new Error("The current password is incorrect.");
+    const { error } = await db.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+    form.reset();
+    setChangePasswordMessage("Password updated successfully.", "success");
+    setTimeout(() => closeModal("changePasswordModal"), 900);
+  } catch (err) {
+    setChangePasswordMessage(String(err.message || "Unable to update your password."), "error");
+  } finally {
+    if (submit) { submit.disabled = false; submit.textContent = "Update password"; }
+  }
+}
+
 function openReportModal(prefillBarangayId = null) {
   const form = $("reportForm");
   form.reset();
@@ -1496,6 +1531,20 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!input) return;
     input.type = input.type === "password" ? "text" : "password";
     $("togglePassword").textContent = input.type === "password" ? "Show" : "Hide";
+  });
+  $("changePasswordBtn")?.addEventListener("click", () => {
+    $("changePasswordForm")?.reset();
+    setChangePasswordMessage("");
+    openModal("changePasswordModal");
+  });
+  $("changePasswordForm")?.addEventListener("submit", handleChangePassword);
+  document.querySelectorAll(".password-toggle").forEach((button) => {
+    button.addEventListener("click", () => {
+      const input = document.querySelector(`#changePasswordForm input[name="${button.dataset.passwordTarget}"]`);
+      if (!input) return;
+      input.type = input.type === "password" ? "text" : "password";
+      button.textContent = input.type === "password" ? "Show" : "Hide";
+    });
   });
   $("logoutBtn")?.addEventListener("click", async () => { await db?.auth.signOut(); authUser = null; authProfile = null; setAuthMessage("You have been signed out.", "success"); });
 

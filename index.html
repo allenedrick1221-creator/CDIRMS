@@ -9,78 +9,201 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <section id="authGate" class="auth-gate" aria-labelledby="authTitle">
+  <!-- INITIAL SESSION LOADING SCREEN (prevents login flash on refresh) -->
+  <section id="authLoading" class="auth-loading" aria-live="polite">
+    <div class="auth-loading-card">
+      <div class="auth-logo">CD</div>
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Verifying session…</p>
+    </div>
+  </section>
+
+  <!-- AUTHENTICATION GATE (SEPARATE COMMUNITY USER & ADMINISTRATOR ACCESS) -->
+  <section id="authGate" class="auth-gate hidden" aria-labelledby="authTitle">
     <div class="auth-shell">
       <div class="auth-brand-panel">
         <div class="auth-logo">CD</div>
         <span class="official-pill">CDIRMS · SECURE ACCESS</span>
         <h1>Community Disaster<br><em>Response Portal</em></h1>
-        <p>Real-time disaster information, incident reporting, resources, and evacuation coordination for Talisay City.</p>
-        <div class="auth-trust-list"><span>✓</span><span>Supabase-secured sessions</span><span>✓</span><span>Role-based access control</span><span>✓</span><span>Live operational data</span></div>
-      </div>
-      <div class="auth-card">
-        <div class="auth-card-head">
-          <span class="eyebrow">WELCOME BACK</span>
-          <h2 id="authTitle">Sign in to CDIRMS</h2>
-          <p id="authSubtitle">Choose your access type to continue.</p>
+        <p>Real-time disaster information, incident reporting, resources, and evacuation coordination for Talisay City, Negros Occidental.</p>
+        <div class="auth-trust-list">
+          <span>✓</span><span>Separate Community &amp; Admin Portals</span>
+          <span>✓</span><span>Database-enforced roles &amp; RLS</span>
+          <span>✓</span><span>Live operational monitoring</span>
         </div>
-        <div class="auth-role-switch" role="tablist" aria-label="Choose account type">
-          <button type="button" class="auth-role active" data-auth-role="user" role="tab" aria-selected="true">Community user</button>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-role-switch" role="tablist" aria-label="Choose portal access">
+          <button type="button" class="auth-role active" data-auth-role="user" role="tab" aria-selected="true">Community User</button>
           <button type="button" class="auth-role" data-auth-role="admin" role="tab" aria-selected="false">Administrator</button>
         </div>
-        <form id="authForm" class="auth-form">
-          <label id="authNameField">Full name<input name="full_name" type="text" autocomplete="name" placeholder="Juan Dela Cruz" required></label>
-          <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
-          <label>Password<div class="password-field"><input name="password" type="password" autocomplete="current-password" placeholder="At least 8 characters" minlength="8" required><button type="button" id="togglePassword" aria-label="Show password">Show</button></div></label>
-          <button type="submit" class="btn btn-navy auth-submit" id="authSubmit">Sign in as community user</button>
+
+        <div class="auth-card-head">
+          <span id="authPortalBadge" class="eyebrow">COMMUNITY ACCESS</span>
+          <h2 id="authTitle">Community User Sign In</h2>
+          <p id="authSubtitle">Sign in to view alerts, evacuation centers, and submit incident reports.</p>
+        </div>
+
+        <form id="authForm" class="auth-form" novalidate>
+          <label id="authNameField" class="hidden">
+            Full Name
+            <input name="full_name" id="authFullNameInput" type="text" autocomplete="name" placeholder="Juan Dela Cruz">
+          </label>
+          <label>
+            Email Address
+            <input name="email" id="authEmailInput" type="email" autocomplete="email" placeholder="you@example.com" required>
+          </label>
+          <label id="authPasswordField">
+            Password
+            <div class="password-field">
+              <input name="password" id="authPasswordInput" type="password" autocomplete="current-password" placeholder="At least 8 characters" minlength="8" required>
+              <button type="button" id="togglePassword" aria-label="Show password">Show</button>
+            </div>
+          </label>
+          <label id="authConfirmPasswordField" class="hidden">
+            Confirm Password
+            <div class="password-field">
+              <input name="confirm_password" id="authConfirmPasswordInput" type="password" autocomplete="new-password" placeholder="Re-enter password" minlength="8">
+              <button type="button" id="toggleConfirmPassword" aria-label="Show confirm password">Show</button>
+            </div>
+          </label>
+          <button type="submit" class="btn btn-navy auth-submit" id="authSubmit">Sign In as Community User</button>
         </form>
-        <button type="button" class="auth-secondary" id="authModeToggle">Need an account? Create a community user account</button>
-        <button type="button" class="auth-secondary auth-forgot" id="forgotPasswordBtn">Forgot your password?</button>
+
+        <!-- 3-STEP FORGOT PASSWORD FLOW (6-DIGIT EMAIL CODE) -->
+        <div id="forgotFlow" class="forgot-flow hidden">
+          <form id="forgotStep1Form" class="auth-form" novalidate>
+            <label>
+              Account Email
+              <input id="forgotEmailInput" type="email" autocomplete="email" placeholder="you@example.com" required>
+            </label>
+            <button type="submit" class="btn btn-navy auth-submit" id="forgotSendCodeBtn">Send 6-Digit Code</button>
+          </form>
+
+          <form id="forgotStep2Form" class="auth-form hidden" novalidate>
+            <label>
+              6-Digit Verification Code
+              <input id="forgotOtpInput" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required>
+            </label>
+            <button type="submit" class="btn btn-navy auth-submit" id="forgotVerifyCodeBtn">Verify Code</button>
+            <button type="button" class="auth-secondary" id="forgotResendBtn">Resend code</button>
+          </form>
+
+          <form id="forgotStep3Form" class="auth-form hidden" novalidate>
+            <label>
+              New Password
+              <div class="password-field">
+                <input id="forgotNewPasswordInput" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" required>
+                <button type="button" id="toggleForgotNewPassword" aria-label="Show new password">Show</button>
+              </div>
+            </label>
+            <label>
+              Confirm New Password
+              <div class="password-field">
+                <input id="forgotConfirmPasswordInput" type="password" autocomplete="new-password" placeholder="Re-enter new password" minlength="8" required>
+                <button type="button" id="toggleForgotConfirmPassword" aria-label="Show confirm new password" aria-pressed="false">Show</button>
+              </div>
+            </label>
+            <button type="submit" class="btn btn-navy auth-submit" id="forgotUpdatePasswordBtn">Update Password</button>
+          </form>
+
+          <button type="button" class="auth-secondary" id="forgotBackBtn">← Back to Sign In</button>
+        </div>
+
+        <!-- PASSWORD RECOVERY FORM (fallback if arriving via recovery link) -->
+        <form id="recoveryForm" class="auth-form hidden" novalidate>
+          <label>
+            New Password
+            <div class="password-field">
+              <input name="new_password" id="recoveryPasswordInput" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" required>
+              <button type="button" id="toggleRecoveryPassword" aria-label="Show new password" aria-pressed="false">Show</button>
+            </div>
+          </label>
+          <label>
+            Confirm New Password
+            <div class="password-field">
+              <input name="confirm_new_password" id="recoveryConfirmPasswordInput" type="password" autocomplete="new-password" placeholder="Re-enter new password" minlength="8" required>
+              <button type="button" id="toggleRecoveryConfirmPassword" aria-label="Show confirm new password" aria-pressed="false">Show</button>
+            </div>
+          </label>
+          <button type="submit" class="btn btn-navy auth-submit" id="recoverySubmit">Update Password</button>
+        </form>
+
+        <div id="authUserActions" class="auth-links">
+          <button type="button" class="auth-secondary" id="authModeToggle">Need an account? Create a community account</button>
+          <button type="button" class="auth-secondary auth-forgot" id="forgotPasswordBtn">Forgot your password?</button>
+        </div>
+
         <p id="authMessage" class="auth-message" role="status"></p>
-        <p class="auth-footnote">Administrator access is provisioned by the system owner. Community users can report incidents after signing in.</p>
+        <p id="authFootnote" class="auth-footnote">Community accounts can monitor barangay risk levels, check open shelters, and submit incident reports. Administrator roles are provisioned solely by the system owner.</p>
       </div>
     </div>
   </section>
+
+  <!-- AUTHENTICATED APPLICATION SHELL -->
   <div id="appShell" class="app-shell hidden">
-    <aside class="left-sidebar">
-      <div class="sidebar-brand"><span class="mini-logo">CD</span><strong>CDIRMS</strong></div>
+    <aside id="leftSidebar" class="left-sidebar">
+      <div class="sidebar-brand">
+        <span class="mini-logo">CD</span>
+        <strong>CDIRMS</strong>
+        <button type="button" id="sidebarCloseBtn" class="sidebar-close-btn" aria-label="Close sidebar" title="Close sidebar">×</button>
+      </div>
       <nav class="side-navigation" aria-label="Main navigation">
-        <button class="nav-item active" data-section="dashboard"><span>▦</span>Dashboard</button>
-        <button class="nav-item" data-section="incidents"><span>⚠</span>Incidents</button>
-        <button class="nav-item" data-section="resources"><span>▣</span>Resources</button>
-        <button class="nav-item" data-section="evacuation"><span>⌂</span>Evacuation Centers</button>
-        <button class="nav-item" data-section="activity"><span>◷</span>Activity Log</button>
+        <div id="userNavGroup" class="nav-group">
+          <button type="button" class="nav-item active" data-route="home"><span>▦</span>Home</button>
+          <button type="button" class="nav-item" data-route="reports"><span>⚠</span>My Reports</button>
+          <button type="button" class="nav-item" data-route="resources"><span>▣</span>Resources</button>
+          <button type="button" class="nav-item" data-route="evacuation"><span>⌂</span>Evacuation Centers</button>
+          <button type="button" class="nav-item" data-route="activity"><span>◷</span>Activity Log</button>
+          <button type="button" class="nav-item" data-route="advisories"><span>📢</span>Advisories</button>
+          <button type="button" id="backToAdminBtn" class="nav-item nav-switch-btn hidden" data-route="admin"><span>↩</span>Back to Admin Overview</button>
+        </div>
+        <div id="adminNavGroup" class="nav-group hidden">
+          <button type="button" class="nav-item" data-route="admin"><span>▦</span>Overview</button>
+          <button type="button" class="nav-item" data-route="admin/incidents"><span>⚠</span>Incidents</button>
+          <button type="button" class="nav-item" data-route="admin/resources"><span>▣</span>Resources</button>
+          <button type="button" class="nav-item" data-route="admin/evacuation"><span>⌂</span>Evacuation Centers</button>
+          <button type="button" class="nav-item" data-route="admin/activity"><span>◷</span>Activity Log</button>
+          <button type="button" class="nav-item" data-route="admin/users"><span>👥</span>Users</button>
+          <button type="button" class="nav-item nav-switch-btn" data-route="home"><span>👁</span>View as community</button>
+        </div>
       </nav>
       <div class="sidebar-note">
-        <p>CDIRMS is a <b>Community Disaster Information &amp; Resource Management System</b> for Talisay City, Negros Occidental, Philippines. It provides real-time IoT sensor telemetry, incident reporting, resource inventory management, and evacuation center tracking.</p>
-        <p><b>Disclaimer:</b> This portal is a <b>simulation</b> for demonstration purposes. Sensor readings are simulated, and data is stored in a live database.</p>  
+        <span class="db-status-line"><i id="dbStatusDot" class="db-dot connecting"></i><span id="dbStatusText">Connecting…</span></span>
+        <p><b>CDIRMS</b> · Talisay City, Negros Occidental disaster telemetry, incident reporting, and shelter tracking.</p>
+        <p><b>Disclaimer:</b> Sensor readings are simulated for demonstration; records persist in Supabase.</p>
       </div>
-      <div class="sidebar-footer">CDIRMS · Community Disaster Information &amp; Resource Management System</div>
+      <div class="sidebar-footer">CDIRMS · v2.2</div>
     </aside>
 
     <div class="app-main">
       <div class="top-strip">
-        <span>CDIRMS&nbsp; · &nbsp;Community Disaster Information &amp; Resource Management System</span>
+        <span id="topStripTitle">CDIRMS&nbsp; · &nbsp;Community Disaster Information &amp; Resource Management System</span>
         <span>Talisay City, Negros Occidental</span>
       </div>
 
       <header class="site-header">
         <div class="header-inner">
           <div class="brand">
+            <button type="button" id="sidebarOpenBtn" class="sidebar-open-btn" aria-label="Open sidebar" title="Open navigation">☰</button>
             <div class="logo">CD</div>
-            <div><h2>Community Disaster Portal</h2><p>Talisay City, Negros Occidental · Real-Time IoT &amp; Database Portal</p></div>
+            <div><h2 id="portalHeaderTitle">Community Disaster Portal</h2><p id="portalHeaderSubtitle">Talisay City, Negros Occidental · Public Alerts &amp; Incident Reporting</p></div>
           </div>
           <div class="header-actions">
-            <button id="quickIncidentBtn" class="btn btn-red">+ Report Incident</button>
-            <button id="rainButton" class="btn btn-orange">Simulate Rain Event</button>
-            <span class="live-indicator"><i></i><span id="sensorLiveCount">162 simulated sensors</span></span><span id="authUserBadge" class="auth-user-badge"></span><button id="logoutBtn" class="btn btn-outline auth-logout" type="button">Sign out</button>
+            <button type="button" id="quickIncidentBtn" class="btn btn-red">+ Report Incident</button>
+            <button type="button" id="rainButton" class="btn btn-orange hidden" data-admin-only="true">Simulate Rain Event</button>
+            <span class="live-indicator"><i></i><span id="sensorLiveCount">162 simulated sensors</span></span>
+            <span id="authUserBadge" class="auth-user-badge"></span>
+            <span id="authRoleBadge" class="role-badge">COMMUNITY</span>
+            <button type="button" id="logoutBtn" class="btn btn-outline auth-logout">Sign out</button>
           </div>
         </div>
       </header>
 
+      <!-- SECTION: DASHBOARD -->
       <div id="section-dashboard" class="section-view">
         <section class="hero">
           <div class="container">
@@ -102,10 +225,10 @@
         </section>
 
         <main class="container dashboard-main">
-          <section class="resource-alerts" id="resourcesSection">
+          <section class="resource-alerts hidden" id="resourcesSection" data-admin-only="true">
             <div class="resource-alerts-head">
               <h3>Resource Alerts</h3>
-              <button type="button" class="link-btn" data-nav="resources">Manage Inventory →</button>
+              <button type="button" class="link-btn" data-route="admin/resources">Manage Inventory →</button>
             </div>
             <div id="resourceAlertList" class="resource-alert-list">
               <span class="muted-inline">Loading inventory status…</span>
@@ -116,15 +239,15 @@
             <div class="toolbar-left">
               <label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search barangay or captain" aria-label="Search barangay or captain"></label>
               <div class="filter-group" role="group" aria-label="Filter by risk level">
-                <button class="filter-btn active" data-filter="ALL">All</button>
-                <button class="filter-btn" data-filter="NORMAL"><i class="dot normal"></i> Normal</button>
-                <button class="filter-btn" data-filter="ELEVATED"><i class="dot elevated"></i> Elevated</button>
-                <button class="filter-btn" data-filter="HIGH"><i class="dot high"></i> High</button>
-                <button class="filter-btn" data-filter="CRITICAL"><i class="dot critical"></i> Critical</button>
+                <button type="button" class="filter-btn active" data-filter="ALL">All</button>
+                <button type="button" class="filter-btn" data-filter="NORMAL"><i class="dot normal"></i> Normal</button>
+                <button type="button" class="filter-btn" data-filter="ELEVATED"><i class="dot elevated"></i> Elevated</button>
+                <button type="button" class="filter-btn" data-filter="HIGH"><i class="dot high"></i> High</button>
+                <button type="button" class="filter-btn" data-filter="CRITICAL"><i class="dot critical"></i> Critical</button>
               </div>
               <label class="sort-select"><span>Sort:</span><select id="sortSelect" aria-label="Sort barangays"><option value="risk">Risk Level</option><option value="name">Name A-Z</option><option value="population">Population</option></select></label>
             </div>
-            <div class="view-toggle"><button id="gridToggle" class="view-btn active">▦ Grid</button><button id="mapToggle" class="view-btn">🗺 Map</button></div>
+            <div class="view-toggle"><button type="button" id="gridToggle" class="view-btn active">▦ Grid</button><button type="button" id="mapToggle" class="view-btn">🗺 Map</button></div>
           </div>
 
           <div class="summary-row" id="summaryPills"></div>
@@ -153,13 +276,29 @@
                   <div class="weather-source">Source: <b>Open-Meteo (open-meteo.com)</b><br><span id="weatherUpdated">Waiting for update</span></div>
                 </div>
               </section>
-              <section class="note-card"><h3>SIMULATED IoT &amp; LIVE DB</h3><p>Sensor readings on each barangay card are <b>simulated IoT telemetry</b>. Incidents, resources, evacuation centers, and activity logs persist live in <b>Supabase</b>.</p></section>
+              <section class="note-card"><h3>SIMULATED IoT &amp; LIVE DB</h3><p>Sensor readings on each barangay card are <b>simulated IoT telemetry</b>. Incidents and operational records persist live in <b>Supabase</b>.</p></section>
               <section class="event-section" id="activitySection">
                 <div class="section-inline-head">
-                  <h3 class="eyebrow">LIVE EVENT LOG</h3>
-                  <button type="button" class="link-btn" data-nav="activity">Full Log →</button>
+                  <h3 class="eyebrow">ACTIVE ADVISORIES &amp; ALERTS</h3>
+                  <button type="button" class="link-btn" data-route="advisories">All Advisories →</button>
                 </div>
-                <div id="eventLog" class="event-log" aria-live="polite"></div>
+                <div id="userAdvisoriesList" class="event-log" aria-live="polite"></div>
+              </section>
+
+              <section class="event-section">
+                <div class="section-inline-head">
+                  <h3 class="eyebrow">NEARBY EVACUATION CENTERS</h3>
+                  <button type="button" class="link-btn" data-route="evacuation">View Shelters →</button>
+                </div>
+                <div id="userEvacSummary" class="compact-summary-list"></div>
+              </section>
+
+              <section class="event-section">
+                <div class="section-inline-head">
+                  <h3 class="eyebrow">MY INCIDENT REPORTS</h3>
+                  <button type="button" class="link-btn" data-route="reports">My Reports →</button>
+                </div>
+                <div id="userMyReportsSummary" class="compact-summary-list"></div>
               </section>
             </aside>
           </div>
@@ -167,15 +306,192 @@
         </main>
       </div>
 
+      <!-- SECTION: ADVISORIES (COMMUNITY + ADMIN) -->
+      <div id="section-advisories" class="section-view hidden">
+        <main class="container workspace-main">
+          <div class="workspace-header">
+            <div>
+              <span class="eyebrow">OFFICIAL BULLETINS &amp; WARNINGS</span>
+              <h1>Public Advisories &amp; Alerts</h1>
+              <p>Latest CDRRMO advisories, weather warnings, and high-severity operational notices.</p>
+            </div>
+            <button type="button" id="advisoriesPostBtn" class="btn btn-orange hidden" data-admin-only="true">+ Post Advisory</button>
+          </div>
+          <div id="advisoriesDirectoryList" class="activity-timeline"></div>
+        </main>
+      </div>
+
+      <!-- SECTION: ADMIN OVERVIEW (#/admin) -->
+      <div id="section-admin-overview" class="section-view hidden">
+        <main class="container workspace-main">
+          <div class="workspace-header">
+            <div>
+              <span class="eyebrow">OPERATIONS COMMAND CENTER</span>
+              <h1>Admin Overview</h1>
+              <p>Live incident triage, inventory alerts, shelter capacity, advisories, and user telemetry from Supabase.</p>
+            </div>
+            <div class="workspace-header-actions">
+              <button type="button" id="adminRefreshBtn" class="btn btn-outline">↻ Refresh Live Data</button>
+              <button type="button" id="adminPostAdvisoryBtn" class="btn btn-orange">+ Post Advisory</button>
+              <button type="button" id="adminAddStockBtn" class="btn btn-navy">+ Add / Dispatch Stock</button>
+            </div>
+          </div>
+
+          <!-- LIVE KPI CARDS (via admin_kpis() RPC) -->
+          <div id="adminKpiGrid" class="kpi-grid admin-kpi-grid"></div>
+
+          <!-- CHARTS ROW -->
+          <section class="admin-charts-grid">
+            <article class="admin-panel-card">
+              <div class="admin-panel-head"><h3>Incidents by Type</h3><span class="muted-inline">All records</span></div>
+              <div id="chartIncidentsByType" class="chart-box"></div>
+            </article>
+            <article class="admin-panel-card">
+              <div class="admin-panel-head"><h3>Top 10 Barangays</h3><span class="muted-inline">By incidents</span></div>
+              <div id="chartIncidentsByBarangay" class="chart-box"></div>
+            </article>
+            <article class="admin-panel-card">
+              <div class="admin-panel-head"><h3>Last 14 Days</h3><span class="muted-inline">Daily reports</span></div>
+              <div id="chartIncidents14Days" class="chart-box"></div>
+            </article>
+          </section>
+
+          <!-- COMMAND PANELS GRID -->
+          <section class="admin-command-grid">
+            <!-- INCIDENT TRIAGE QUEUE -->
+            <article class="admin-panel-card admin-panel-wide">
+              <div class="admin-panel-head">
+                <div>
+                  <span class="eyebrow">TRIAGE QUEUE</span>
+                  <h3>Active Incidents (Highest Severity &amp; Newest First)</h3>
+                </div>
+                <button type="button" class="link-btn" data-route="admin/incidents">All Incidents →</button>
+              </div>
+              <div id="adminTriageList" class="triage-list"></div>
+            </article>
+
+            <!-- RESOURCES & STOCK TRANSACTIONS -->
+            <article class="admin-panel-card">
+              <div class="admin-panel-head">
+                <div>
+                  <span class="eyebrow">INVENTORY WATCH</span>
+                  <h3>Low &amp; Out-of-Stock Resources</h3>
+                </div>
+                <button type="button" class="link-btn" data-route="admin/resources">Inventory →</button>
+              </div>
+              <div id="adminLowStockList" class="compact-summary-list"></div>
+              <div class="admin-subhead">Latest Stock Transactions</div>
+              <div id="adminRecentTransactions" class="compact-summary-list"></div>
+            </article>
+
+            <!-- EVACUATION CENTERS QUICK OPS -->
+            <article class="admin-panel-card">
+              <div class="admin-panel-head">
+                <div>
+                  <span class="eyebrow">CAMP MANAGEMENT</span>
+                  <h3>Evacuation Centers</h3>
+                </div>
+                <button type="button" class="link-btn" data-route="admin/evacuation">All Shelters →</button>
+              </div>
+              <div id="adminEvacList" class="compact-summary-list"></div>
+            </article>
+
+            <!-- ADVISORIES PANEL -->
+            <article class="admin-panel-card">
+              <div class="admin-panel-head">
+                <div>
+                  <span class="eyebrow">PUBLIC WARNINGS</span>
+                  <h3>Last 5 Posted Advisories</h3>
+                </div>
+                <button type="button" id="adminPanelAdvisoryBtn" class="btn btn-sm btn-orange">+ Post Advisory</button>
+              </div>
+              <div id="adminAdvisoriesList" class="compact-summary-list"></div>
+            </article>
+
+            <!-- RECENT ACTIVITY FEED -->
+            <article class="admin-panel-card">
+              <div class="admin-panel-head">
+                <div>
+                  <span class="eyebrow">AUDIT STREAM</span>
+                  <h3>Recent Activity Feed</h3>
+                </div>
+                <button type="button" class="link-btn" data-route="admin/activity">Full Log →</button>
+              </div>
+              <div id="adminActivityFeed" class="event-log"></div>
+            </article>
+          </section>
+        </main>
+      </div>
+
+      <!-- SECTION: ADMIN USER MANAGEMENT (#/admin/users) -->
+      <div id="section-users" class="section-view hidden">
+        <main class="container workspace-main">
+          <div class="workspace-header">
+            <div>
+              <span class="eyebrow">ACCESS CONTROL &amp; ACCOUNTS</span>
+              <h1>User Management</h1>
+              <p>Inspect community &amp; administrator accounts, send password reset emails, and manage roles or active status.</p>
+            </div>
+            <button type="button" id="usersRefreshBtn" class="btn btn-outline">↻ Refresh Users</button>
+          </div>
+
+          <div class="workspace-toolbar">
+            <label class="search-box"><span>⌕</span><input id="userSearchInput" type="search" placeholder="Search full name or email…"></label>
+            <label class="sort-select">
+              <span>Role:</span>
+              <select id="userRoleFilter" aria-label="Filter by role">
+                <option value="ALL">All Roles</option>
+                <option value="admin">Admin</option>
+                <option value="user">Community User</option>
+              </select>
+            </label>
+            <label class="sort-select">
+              <span>Status:</span>
+              <select id="userStatusFilter" aria-label="Filter by status">
+                <option value="ALL">All Statuses</option>
+                <option value="ACTIVE">Active</option>
+                <option value="INACTIVE">Inactive</option>
+              </select>
+            </label>
+          </div>
+
+          <section class="ledger-card">
+            <div class="ledger-head">
+              <div>
+                <span class="eyebrow">SUPABASE `public.profiles`</span>
+                <h3>Registered Accounts</h3>
+              </div>
+              <span id="usersCountBadge" class="muted-inline">0 users</span>
+            </div>
+            <div class="ledger-table-wrap">
+              <table class="ledger-table users-table">
+                <thead>
+                  <tr>
+                    <th>Full Name</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <!-- SECTION: INCIDENTS -->
       <div id="section-incidents" class="section-view hidden">
         <main class="container workspace-main">
           <div class="workspace-header">
             <div>
               <span class="eyebrow">DISASTER RESPONSE DISPATCH</span>
-              <h1>Incidents Management</h1>
-              <p>Track, triage, assign response teams, and update field incident reports across all 27 barangays.</p>
+              <h1>Incidents</h1>
+              <p id="incidentsSubtitle">View reported incidents and submit new field reports across all 27 barangays.</p>
             </div>
-            <button id="incidentsNewBtn" class="btn btn-red">+ New Incident Report</button>
+            <button type="button" id="incidentsNewBtn" class="btn btn-red">+ Report Incident</button>
           </div>
 
           <div id="incidentsKpis" class="kpi-grid"></div>
@@ -183,11 +499,11 @@
           <div class="workspace-toolbar">
             <label class="search-box"><span>⌕</span><input id="incidentSearchInput" type="search" placeholder="Search code, barangay, type, reporter…"></label>
             <div class="filter-group" id="incidentStatusFilters">
-              <button class="filter-btn active" data-istatus="ALL">All Statuses</button>
-              <button class="filter-btn" data-istatus="OPEN">Open</button>
-              <button class="filter-btn" data-istatus="RESPONDING">Responding</button>
-              <button class="filter-btn" data-istatus="RESOLVED">Resolved</button>
-              <button class="filter-btn" data-istatus="CLOSED">Closed</button>
+              <button type="button" class="filter-btn active" data-istatus="ALL">All Statuses</button>
+              <button type="button" class="filter-btn" data-istatus="OPEN">Open</button>
+              <button type="button" class="filter-btn" data-istatus="RESPONDING">Responding</button>
+              <button type="button" class="filter-btn" data-istatus="RESOLVED">Resolved</button>
+              <button type="button" class="filter-btn" data-istatus="CLOSED">Closed</button>
             </div>
             <label class="sort-select">
               <select id="incidentSeverityFilter" aria-label="Filter by severity">
@@ -204,18 +520,19 @@
         </main>
       </div>
 
+      <!-- SECTION: RESOURCES (READ-ONLY FOR COMMUNITY; FULL OPS FOR ADMIN) -->
       <div id="section-resources" class="section-view hidden">
         <main class="container workspace-main">
           <div class="workspace-header">
             <div>
               <span class="eyebrow">LOGISTICS &amp; RELIEF WAREHOUSE</span>
               <h1>Resources &amp; Stock Inventory</h1>
-              <p>Monitor stock thresholds, add stock directly to the Supabase database, and dispatch relief supplies.</p>
+              <p id="resourcesSubtitle">Monitor stock thresholds, add stock directly to Supabase, and dispatch relief supplies.</p>
             </div>
             <div class="workspace-header-actions">
-              <button id="resourcesRefreshBtn" class="btn btn-outline">↻ Refresh DB</button>
-              <button id="resourcesAddStockBtn" class="btn btn-orange">+ Add Stock</button>
-              <button id="resourcesNewBtn" class="btn btn-navy">+ Add Resource Item</button>
+              <button type="button" id="resourcesRefreshBtn" class="btn btn-outline">↻ Refresh DB</button>
+              <button type="button" id="resourcesAddStockBtn" class="btn btn-orange hidden" data-admin-only="true">+ Add Stock</button>
+              <button type="button" id="resourcesNewBtn" class="btn btn-navy hidden" data-admin-only="true">+ Add Resource Item</button>
             </div>
           </div>
 
@@ -224,10 +541,10 @@
           <div class="workspace-toolbar">
             <label class="search-box"><span>⌕</span><input id="resourceSearchInput" type="search" placeholder="Search item, code, location…"></label>
             <div class="filter-group" id="resourceStockFilters">
-              <button class="filter-btn active" data-rstock="ALL">All Items</button>
-              <button class="filter-btn" data-rstock="OK">In Stock</button>
-              <button class="filter-btn" data-rstock="LOW">Low Stock</button>
-              <button class="filter-btn" data-rstock="OUT">Out of Stock</button>
+              <button type="button" class="filter-btn active" data-rstock="ALL">All Items</button>
+              <button type="button" class="filter-btn" data-rstock="OK">In Stock</button>
+              <button type="button" class="filter-btn" data-rstock="LOW">Low Stock</button>
+              <button type="button" class="filter-btn" data-rstock="OUT">Out of Stock</button>
             </div>
             <label class="sort-select">
               <select id="resourceCategoryFilter" aria-label="Filter by category">
@@ -270,15 +587,16 @@
         </main>
       </div>
 
+      <!-- SECTION: EVACUATION CENTERS -->
       <div id="section-evacuation" class="section-view hidden">
         <main class="container workspace-main">
           <div class="workspace-header">
             <div>
               <span class="eyebrow">SHELTER CAPACITY &amp; CAMP MANAGEMENT</span>
               <h1>Evacuation Centers</h1>
-              <p>Check evacuees in or out in real time, update shelter availability, and coordinate overflow capacity.</p>
+              <p id="evacSubtitle">Live shelter availability, locations, and contact details across Talisay City.</p>
             </div>
-            <button id="evacNewBtn" class="btn btn-navy">+ Add Evacuation Center</button>
+            <button type="button" id="evacNewBtn" class="btn btn-navy hidden" data-admin-only="true">+ Add Evacuation Center</button>
           </div>
 
           <div id="evacKpis" class="kpi-grid"></div>
@@ -286,10 +604,10 @@
           <div class="workspace-toolbar">
             <label class="search-box"><span>⌕</span><input id="evacSearchInput" type="search" placeholder="Search shelter, barangay, contact…"></label>
             <div class="filter-group" id="evacStatusFilters">
-              <button class="filter-btn active" data-estatus="ALL">All Shelters</button>
-              <button class="filter-btn" data-estatus="Open">Open</button>
-              <button class="filter-btn" data-estatus="Full">Full</button>
-              <button class="filter-btn" data-estatus="Closed">Closed</button>
+              <button type="button" class="filter-btn active" data-estatus="ALL">All Shelters</button>
+              <button type="button" class="filter-btn" data-estatus="Open">Open</button>
+              <button type="button" class="filter-btn" data-estatus="Full">Full</button>
+              <button type="button" class="filter-btn" data-estatus="Closed">Closed</button>
             </div>
           </div>
 
@@ -297,27 +615,27 @@
         </main>
       </div>
 
-      <!-- SECTION: ACTIVITY LOG -->
+      <!-- SECTION: ACTIVITY LOG (READ-ONLY FOR COMMUNITY; ADVISORY POSTING FOR ADMIN) -->
       <div id="section-activity" class="section-view hidden">
         <main class="container workspace-main">
           <div class="workspace-header">
             <div>
               <span class="eyebrow">OPERATIONAL AUDIT &amp; ADVISORIES</span>
               <h1>Activity Log</h1>
-              <p>Chronological record of incident actions, stock movements, shelter updates, and public advisories.</p>
+              <p id="activitySubtitle">Chronological record of incident actions, stock movements, shelter updates, and public advisories.</p>
             </div>
-            <button id="advisoryNewBtn" class="btn btn-orange">+ Post Advisory / Note</button>
+            <button type="button" id="advisoryNewBtn" class="btn btn-orange hidden" data-admin-only="true">+ Post Advisory / Note</button>
           </div>
 
           <div class="workspace-toolbar">
             <label class="search-box"><span>⌕</span><input id="activitySearchInput" type="search" placeholder="Search logs, actor, details…"></label>
             <div class="filter-group" id="activityCategoryFilters">
-              <button class="filter-btn active" data-acat="ALL">All</button>
-              <button class="filter-btn" data-acat="incident">Incidents</button>
-              <button class="filter-btn" data-acat="resource">Resources</button>
-              <button class="filter-btn" data-acat="evacuation">Evacuation</button>
-              <button class="filter-btn" data-acat="advisory">Advisories</button>
-              <button class="filter-btn" data-acat="sensor">Sensors</button>
+              <button type="button" class="filter-btn active" data-acat="ALL">All</button>
+              <button type="button" class="filter-btn" data-acat="incident">Incidents</button>
+              <button type="button" class="filter-btn" data-acat="resource">Resources</button>
+              <button type="button" class="filter-btn" data-acat="evacuation">Evacuation</button>
+              <button type="button" class="filter-btn" data-acat="advisory">Advisories</button>
+              <button type="button" class="filter-btn" data-acat="sensor">Sensors</button>
             </div>
           </div>
 
@@ -329,7 +647,7 @@
       <div id="detailPage" class="hidden">
         <div class="detail-top-strip"><span>CDIRMS · Talisay City, Negros Occidental</span><span>IoT Live · <b id="detailClock">--:--:--</b></span></div>
         <header class="detail-header"><div class="detail-header-inner">
-          <button id="backButton" class="back-btn">← Back</button>
+          <button type="button" id="backButton" class="back-btn">← Back</button>
           <div class="breadcrumb"><small>Talisay City &gt; <span id="breadcrumbName"></span></small><h2 id="detailTitle">Barangay</h2></div>
           <span id="detailStatus" class="status-badge">HIGH</span>
         </div></header>
@@ -342,14 +660,14 @@
             <div><span>Classification</span><b id="detailClassification">Rural</b></div>
           </div>
           <nav class="tabs" aria-label="Barangay detail sections">
-            <button class="tab-btn active" data-tab="sensors">⚑ IoT Sensors</button>
-            <button class="tab-btn" data-tab="incidents">🚨 Incidents</button>
-            <button class="tab-btn" data-tab="info">▤ Info &amp; Shelters</button>
+            <button type="button" class="tab-btn active" data-tab="sensors">⚑ IoT Sensors</button>
+            <button type="button" class="tab-btn" data-tab="incidents">🚨 Incidents</button>
+            <button type="button" class="tab-btn" data-tab="info">▤ Info &amp; Shelters</button>
           </nav>
           <section id="sensorTab" class="tab-panel"><div id="sensorDetailGrid" class="sensor-detail-grid"></div></section>
           <section id="incidentTab" class="tab-panel hidden">
             <div id="incidentList" class="incident-list"></div>
-            <div class="new-report-box"><div class="report-icon">📋</div><p>File a new incident report for <b id="reportBarangay"></b></p><button id="newReportButton" class="btn btn-red">+ New Report</button></div>
+            <div class="new-report-box"><div class="report-icon">📋</div><p>File a new incident report for <b id="reportBarangay"></b></p><button type="button" id="newReportButton" class="btn btn-red">+ New Report</button></div>
           </section>
           <section id="infoTab" class="tab-panel hidden">
             <div class="info-grid">
@@ -372,15 +690,15 @@
         </label>
         <label>Incident Type<select name="type" required><option value="">Select incident type</option><option>Flooding</option><option>Strong Winds</option><option>Road Damage</option><option>Landslide</option><option>Fire</option><option>Power Outage</option><option>Medical Emergency</option><option>Other</option></select></label>
         <label>Severity<select name="severity" required><option value="NORMAL">NORMAL</option><option value="ELEVATED">ELEVATED</option><option value="HIGH" selected>HIGH</option><option value="CRITICAL">CRITICAL</option></select></label>
-        <label>Assigned Team<input name="assigned_team" type="text" value="CDRRMO Rapid Response" required></label>
+        <label id="reportTeamWrap" data-admin-only="true">Assigned Team<input name="assigned_team" type="text" value="CDRRMO Rapid Response"></label>
         <label>Description<textarea name="description" rows="3" placeholder="Describe the incident…" required></textarea></label>
-        <label>Reporter Name<input name="reporter" type="text" placeholder="Enter your name" required></label>
+        <label>Reporter Name<input name="reporter" id="reportReporterInput" type="text" placeholder="Enter your name" required></label>
         <div class="modal-actions"><button type="button" class="btn btn-outline" data-close-modal="reportModal">Cancel</button><button type="submit" class="btn btn-red">Submit Report</button></div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: MANAGE INCIDENT -->
+  <!-- MODAL: MANAGE INCIDENT (ADMIN ONLY) -->
   <div id="manageIncidentModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="manageIncidentTitle">
     <div class="modal-card"><div class="modal-head"><h2 id="manageIncidentTitle">Manage Incident</h2><button type="button" class="icon-btn" data-close-modal="manageIncidentModal" aria-label="Close">×</button></div>
       <form id="manageIncidentForm">
@@ -415,7 +733,7 @@
     </div>
   </div>
 
-  <!-- MODAL: ADD / EDIT RESOURCE -->
+  <!-- MODAL: ADD / EDIT RESOURCE (ADMIN ONLY) -->
   <div id="resourceModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="resourceModalTitle">
     <div class="modal-card"><div class="modal-head"><h2 id="resourceModalTitle">Add Resource Item</h2><button type="button" class="icon-btn" data-close-modal="resourceModal" aria-label="Close">×</button></div>
       <form id="resourceForm">
@@ -450,7 +768,7 @@
     </div>
   </div>
 
-  <!-- MODAL: ADD / DISPATCH STOCK -->
+  <!-- MODAL: ADD / DISPATCH STOCK (ADMIN ONLY) -->
   <div id="stockAdjustModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="stockAdjustTitle">
     <div class="modal-card"><div class="modal-head"><h2 id="stockAdjustTitle">Add / Dispatch Stock</h2><button type="button" class="icon-btn" data-close-modal="stockAdjustModal" aria-label="Close">×</button></div>
       <form id="stockAdjustForm">
@@ -474,7 +792,7 @@
     </div>
   </div>
 
-  <!-- MODAL: ADD / EDIT EVACUATION CENTER -->
+  <!-- MODAL: ADD / EDIT EVACUATION CENTER (ADMIN ONLY) -->
   <div id="evacModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="evacModalTitle">
     <div class="modal-card"><div class="modal-head"><h2 id="evacModalTitle">Add Evacuation Center</h2><button type="button" class="icon-btn" data-close-modal="evacModal" aria-label="Close">×</button></div>
       <form id="evacForm">
@@ -508,7 +826,7 @@
     </div>
   </div>
 
-  <!-- MODAL: POST ADVISORY / LOG ENTRY -->
+  <!-- MODAL: POST ADVISORY / LOG ENTRY (ADMIN ONLY) -->
   <div id="advisoryModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="advisoryModalTitle">
     <div class="modal-card"><div class="modal-head"><h2 id="advisoryModalTitle">Post Operational Advisory</h2><button type="button" class="icon-btn" data-close-modal="advisoryModal" aria-label="Close">×</button></div>
       <form id="advisoryForm">
@@ -533,10 +851,26 @@
     </div>
   </div>
 
+  <!-- MODAL: CONFIRMATION DIALOG (ADMIN USER ACTIONS) -->
+  <div id="confirmModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+    <div class="modal-card confirm-modal-card">
+      <div class="modal-head">
+        <h2 id="confirmModalTitle">Confirm Action</h2>
+        <button type="button" class="icon-btn" data-close-modal="confirmModal" aria-label="Close">×</button>
+      </div>
+      <div class="confirm-modal-body">
+        <p id="confirmModalMessage"></p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="confirmModalCancelBtn" data-close-modal="confirmModal">Cancel</button>
+        <button type="button" class="btn btn-navy" id="confirmModalOkBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="script.js"></script>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
